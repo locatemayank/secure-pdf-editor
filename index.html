@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Free Secure PDF Editor - Reorder, Add, Delete Pages</title>
+  <meta name="description" content="Browser-based PDF editor to reorder, delete, and add pages to PDFs. 100% local. No uploads. Free and secure. Includes advanced featues duplicate detection and blank page detection.">
+  <!-- Open Graph -->
+  <meta property="og:title" content="Secure PDF Editor - Edit PDFs Locally">
+  <meta property="og:description" content="Edit PDFs securely in your browser. Reorder, delete, and merge pages without uploading.">
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Secure Local PDF Editor">
+  <meta name="twitter:description" content="Merge, reorder, delete PDF pages offline with full privacy.">
+
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Secure Local PDF Editor",
+      <!-- "url": "https://yourdomain.com", -->
+      "applicationCategory": "Productivity",
+      "operatingSystem": "All",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      }
+    }
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+    //pdfjsLib.GlobalWorkerOptions.workerSrc = null;
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    pdfjsLib.disableWorker = true;
+  </script>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://unpkg.com/feather-icons"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    body {
+      font-family: sans-serif;
+      background: #1e1e1e;
+      color: #fff;
+      margin: 0;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-y: scroll; /* Always reserve space for vertical scrollbar */
+    }
+    h1 {
+      margin: 0.2rem;
+      font-size: 1.5rem;
+    }
+    h2 {
+      margin: 0 0 1rem;
+      font-size: 1rem;
+      color: #aaa;
+      font-weight: normal;
+    }
+    .drop-area {
+      border: 2px dashed #555;
+      border-radius: 50%;
+      width: 260px;
+      height: 260px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 1rem;
+      cursor: pointer;
+      transition: background 0.2s;
+      text-align: center;
+      animation: pulse 2.5s ease-in-out infinite;
+      position: relative;
+      overflow: hidden;   /* prevent stretching */
+      -webkit-tap-highlight-color: transparent; /* avoid highlight flash */
+    }
+    .drop-area.dragover {
+      background: #333;
+    }
+
+    .icon-wrapper {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      height: 64px;
+    }
+    .drop-area .icon {
+      width: 64px;
+      height: 64px;
+      stroke: #ccc;
+      color: #ccc;
+    }
+
+    .icon {
+      font-size: 2rem;
+      line-height: 1.4;
+    }
+    #pages {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      justify-content: center;
+    }
+    .page-container {
+      position: relative;
+      width: 248px;
+      transition: width 0.3s ease, opacity 0.3s ease;
+    }
+    canvas {
+      width: 100%;
+      border-radius: 0.5rem;
+    }
+    .page-number {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      background: rgba(0,0,0,0.6);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+    }
+
+    .controls {
+      margin-top: 1.5rem;
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button {
+      background: #2a2a2a;
+      color: white;
+      border: none;
+      padding: 0.7rem;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      width: 44px;
+      height: 44px;
+    }
+    button:hover {
+      background: #3a3a3a;
+    }
+    #statusBar {
+      font-size: 0.85rem;
+      color: #ccc;
+      margin-top: 12px;
+      text-align: center;
+      line-height: 1.2em;
+      min-height: 2.4em; /* ensures two lines of space always */
+      padding: 0 10px;   /* Prevent text from touching circle edge */
+    }
+    .toolbar {
+      display: flex;
+      flex-direction: row;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      padding: 1rem;
+      background: #1e1e1e;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .toolbar button {
+      background: transparent;
+      color: #ccc;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 50%;
+      font-size: 1.3rem;
+      width: 48px;
+      height: 48px;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      transition: background 0.2s ease, border 0.2s ease;
+    }
+
+    .toolbar button:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: white;
+      border-color: rgba(255, 255, 255, 0.4);
+    }
+
+    .toolbar button i {
+      stroke: currentColor;
+      fill: none;
+      width: 24px;
+      height: 24px;
+      color: #ccc;
+    }
+
+    .toolbar button:hover i,
+    .drop-area .icon:hover {
+      color: white;
+    }
+
+    .zoom-container {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #aaa;
+    width: 100%;
+    justify-content: center;
+    margin-bottom: 1rem;
+  }
+
+  .zoom-container span {
+    font-size: 1.2rem;
+  }
+
+  .zoom-container input[type=range] {
+    width: 200px;
+    height: 4px;
+    background: #555;
+    border-radius: 2px;
+    outline: none;
+  }
+
+  .zoom-container input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    height: 16px;
+    width: 16px;
+    border-radius: 50%;
+    background: #ccc;
+    cursor: pointer;
+  }
+
+  .zoom-container input[type=range]::-moz-range-thumb {
+    height: 16px;
+    width: 16px;
+    border-radius: 50%;
+    background: #ccc;
+    cursor: pointer;
+  }
+
+  .blank-badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    background: rgba(0,0,0,0.6);
+    color: white;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .duplicate-badge {
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.6);
+    color: white;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  /*.add-page-toggle {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    background: rgba(0, 0, 0, 0.5);
+    border: none;
+    border-radius: 50%;
+    padding: 4px;
+    cursor: pointer;
+    z-index: 9;
+    touch-action: manipulation;
+    pointer-events: auto;
+  }*/
+
+  .add-page-toggle {
+    position: absolute;
+    bottom: 6px;
+    left: 6px;
+    background: rgba(0, 0, 0, 0.5);
+    color: white;
+    padding: 8px;
+    cursor: pointer;
+    border-radius: 6px;
+    font-size: 1.4rem;
+    z-index: 9;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent; /* avoid highlight flash */
+    user-select: none; /* prevent text selection */
+    -webkit-user-select: none;
+  }
+  .add-page-toggle:hover {
+    background: rgba(0, 0, 0, 0.7); /* dark translucent */
+    transform: scale(1.1);
+  }
+  .add-page-toggle i {
+    width: 32px;
+    height: 32px;
+    stroke: white;
+    pointer-events: none; /* prevent click on the icon itself stealing touch */
+
+  }
+  .delete-toggle {
+    position: absolute;
+    bottom: 6px;
+    right: 6px;
+    background: rgba(0, 0, 0, 0.5);
+    color: white;
+    padding: 8px;
+    cursor: pointer;
+    border-radius: 6px;
+    font-size: 1.4rem;
+    z-index: 9;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+    pointer-events: auto;
+  }
+  .delete-toggle:hover {
+    background: rgba(0, 0, 0, 0.7); /* dark translucent */
+    transform: scale(1.1);
+  }
+  .delete-toggle i {
+    width: 32px;
+    height: 32px;
+    stroke: white;
+    pointer-events: none; /* prevent click on the icon itself stealing touch */
+  }
+
+  @keyframes pulse {
+    0% {
+      box-shadow: 0 0 0px rgba(255, 255, 255, 0.1);
+    }
+    50% {
+      box-shadow: 0 0 16px rgba(255, 255, 255, 0.15);
+    }
+    100% {
+      box-shadow: 0 0 0px rgba(255, 255, 255, 0.1);
+    }
+  }
+
+  @keyframes gentleBounce {
+    0%, 100% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.015);
+    }
+  }
+
+
+  </style>
+</head>
+<body>
+  <h1>Reorder and Delete PDF pages</h1>
+  <h2>Secure Simple Free</h2>
+  <div class="drop-area" id="dropArea">
+    <div class="icon-wrapper">
+      <i data-feather="upload" class="icon"></i>
+    </div>
+    <div id="statusBar">Ready</div>
+  </div>
+  <input type="file" id="fileInput" accept="application/pdf" hidden>
+    <div class="toolbar">
+
+    <button id="undoBtn" title="Undo"><i data-feather="rotate-ccw"></i></button>
+
+    <button id="clearBtn" title="Clear"><i data-feather="trash-2"></i></button>
+    <button id="saveBtn" title="Save PDF"><i data-feather="save"></i></button>
+    <button id="detectBlankBtn" title="Detect Blank Pages"><i data-feather="search"></i></button>
+    <button id="detectDuplicateBtn" title="Detect Duplicates"><i data-feather="copy"></i></button>
+
+  </div>
+  <div class="zoom-container">
+    <i data-feather="zoom-in"></i>
+    <input type="range" id="zoomSlider" min="0.6" max="2" step="0.1" value="1">
+  </div>
+  <div id="pages"></div>
+  <div class="toolbar">
+  </div>
+
+  <script>
+    let pdfDoc = null;
+    let currentFilename = 'document.pdf';
+    let pdfDocLib; // global for pdf-lib
+    let pageData = [];
+    let deletedStack = [];
+    let reorderHistory = [];
+    let currentZoom = 1;
+    let pdfPages = [];  // new array to store actual page objects
+    let addedBlankStack = [];
+
+    const dropArea = document.getElementById('dropArea');
+    const fileInput = document.getElementById('fileInput');
+    const pagesContainer = document.getElementById('pages');
+    const undoBtn = document.getElementById('undoBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const saveBtn = document.getElementById('saveBtn');
+    const statusBar = document.getElementById('statusBar');
+    
+    
+
+    dropArea.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+
+    ['dragenter', 'dragover'].forEach(evt => {
+      dropArea.addEventListener(evt, e => {
+        e.preventDefault();
+        dropArea.classList.add('dragover');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(evt => {
+      dropArea.addEventListener(evt, e => {
+        e.preventDefault();
+        dropArea.classList.remove('dragover');
+      });
+    });
+
+    dropArea.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+
+    async function handleFile(file) {
+      if (!file.type.includes('pdf')) return;
+      currentFilename = file.name; // ⬅️ Store filename globally
+      //statusBar.textContent = 'Loading PDF...';
+      statusBar.textContent = `Loading ${currentFilename}...`;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        //const typedarray = new Uint8Array(reader.result);
+          const originalBuffer = reader.result;
+        // Clone ArrayBuffer before using in both libraries
+        const bufferForPdfjs = originalBuffer.slice(0);
+        const bufferForPdfLib = originalBuffer.slice(0);
+
+        // Load into pdf.js for rendering
+        const typedarray = new Uint8Array(bufferForPdfjs);
+        pdfDoc = await pdfjsLib.getDocument({ data: typedarray }).promise;
+        // Load with pdf-lib
+        pdfDocLib = await PDFLib.PDFDocument.load(reader.result);
+        pageData = await Promise.all(
+          Array.from({ length: pdfDoc.numPages }, async (_, i) => {
+            const page = await pdfDoc.getPage(i + 1);
+            pdfPages.push(page);  // 🆕 store actual PDF page
+
+            const canvas = document.createElement('canvas');
+            const viewport = page.getViewport({ scale: 0.5 });
+            canvas.height = viewport.height;
+            canvas.width = viewport.width;
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+
+            return {
+              originalPageNumber: i + 1,
+              canvasData: canvas.toDataURL()
+            };
+          })
+        );
+
+        statusBar.textContent = 'PDF loaded.';
+        renderAllPages();
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function renderAllPages() {
+      pagesContainer.innerHTML = '';
+      pageData.forEach((pageInfo, i) => {
+        const container = createPageContainer(pageInfo);
+        container.dataset.index = i;
+        pagesContainer.appendChild(container);
+
+        if (pageData[i].isBlank) {
+          const badge = document.createElement('div');
+          badge.className = 'blank-badge';
+          badge.textContent = 'Blank?';
+          container.appendChild(badge);
+        }
+
+        if (pageData[i].isDuplicate) {
+          const badge = document.createElement('div');
+          badge.className = 'duplicate-badge';
+          badge.textContent = 'Duplicate?';
+          container.appendChild(badge);
+        }
+
+      });
+      applyZoom(currentZoom);
+      feather.replace(); 
+
+    }
+
+    document.getElementById('detectBlankBtn').addEventListener('click', async () => {
+      const threshold = 252;
+      const statusBar = document.getElementById('statusBar');
+      statusBar.textContent = 'Detecting Blank Pages...';
+
+      let blankCount = 0;
+
+      // Loop over pageData (correct current order)
+      for (let i = 0; i < pageData.length; i++) {
+        const container = pagesContainer.children[i];
+
+        // Skip newly added blank pages
+        // (typeof pageData[i].originalPageNumber !== 'number') {
+        if (pageData[i].isAddedBlank == true) {
+          pageData[i].isBlank = true; // Treat new blank pages as blank
+          const oldBadge = container.querySelector('.blank-badge');
+          if (oldBadge) oldBadge.remove();
+
+          const badge = document.createElement('div');
+          badge.className = 'blank-badge';
+          badge.textContent = 'Blank?';
+          container.appendChild(badge);
+          blankCount++;
+          continue;
+        }
+        const page = await pdfDoc.getPage(pageData[i].originalPageNumber); // Load page again to analyze
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d', { willReadFrequently: true });  // ✅ Fix warning
+        const viewport = page.getViewport({ scale: 0.2 });
+
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+
+        await page.render({ canvasContext: context, viewport }).promise;
+
+        const imageData = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        let totalBrightness = 0;
+
+        for (let j = 0; j < imageData.length; j += 4) {
+          const r = imageData[j];
+          const g = imageData[j + 1];
+          const b = imageData[j + 2];
+          const brightness = 0.299 * r + 0.587 * g + 0.114 * b;
+          totalBrightness += brightness;
+        }
+
+        const avgBrightness = totalBrightness / (canvas.width * canvas.height);
+        pageData[i].isBlank = avgBrightness > threshold;
+
+        // Update badge
+        const oldBadge = container.querySelector('.blank-badge');
+        if (oldBadge) oldBadge.remove();
+
+        if (pageData[i].isBlank) {
+          const badge = document.createElement('div');
+          badge.className = 'blank-badge';
+          badge.textContent = 'Blank?';
+          container.appendChild(badge);
+          blankCount++;
+        }
+      }
+
+      // Status message
+      if (blankCount > 0) {
+        statusBar.textContent = `${blankCount} blank page${blankCount > 1 ? 's' : ''} found`;
+      } else {
+        statusBar.textContent = 'No blank pages found';
+      }
+    });
+
+    document.getElementById('detectDuplicateBtn').addEventListener('click', async () => {
+      const statusBar = document.getElementById('statusBar');
+      statusBar.textContent = 'Detecting Duplicate Pages...';
+
+      //const useRelaxedMatch = document.getElementById('relaxHashMatching').checked;
+      const useRelaxedMatch = true;
+      const relaxedBitThreshold = 10; // allow up to 10 bits difference
+
+      const seenHashes = [];
+      const hashMap = {}; // maps hash to first occurrence index
+
+      for (let i = 0; i < pageData.length; i++) {
+        try {
+          const page = await pdfDoc.getPage(pageData[i].originalPageNumber);
+          const canvas = document.createElement('canvas');
+          const context = canvas.getContext('2d', { willReadFrequently: true });
+
+          if (!context) {
+            console.error(`Failed to get 2D context for page ${i + 1}`);
+            continue;
+          }
+
+          const viewport = page.getViewport({ scale: 0.2 });
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+
+          await page.render({ canvasContext: context, viewport }).promise;
+          const imageData = context.getImageData(0, 0, canvas.width, canvas.height).data;
+
+          const hash = await hashImageDataSHA256(imageData);
+          pageData[i].hash = hash;
+
+          let isDuplicate = false;
+
+          for (const existingHash of seenHashes) {
+            const bitDiff = hammingDistance(hash, existingHash);
+
+            if ((useRelaxedMatch && bitDiff <= relaxedBitThreshold) || (!useRelaxedMatch && hash === existingHash)) {
+              isDuplicate = true;
+              pageData[i].isDuplicate = true;
+              console.log(`Page ${i + 1}: DUPLICATE of hash=${existingHash}`);
+              break;
+            }
+          }
+
+          if (!isDuplicate) {
+            seenHashes.push(hash);
+            pageData[i].isDuplicate = false;
+            console.log(`Page ${i + 1}: UNIQUE hash=${hash}`);
+          }
+
+          // Optional: add duplicate badge
+          const container = pagesContainer.children[i];
+          const oldBadge = container.querySelector('.duplicate-badge');
+          if (oldBadge) oldBadge.remove();
+
+          if (pageData[i].isDuplicate) {
+            const badge = document.createElement('div');
+            badge.className = 'duplicate-badge';
+            badge.textContent = 'Duplicate?';
+            container.appendChild(badge);
+          }
+
+        } catch (err) {
+          console.error(`Error processing page ${i + 1}:`, err);
+        }
+      }
+
+      statusBar.textContent = 'Duplicate detection complete';
+    });
+
+    async function hashImageDataSHA256(data) {
+      // Convert to binary buffer (Uint8Array) for hashing
+      const buffer = new Uint8Array(data.buffer);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+
+    function hammingDistance(hash1, hash2) {
+      const bin1 = hexToBinary(hash1);
+      const bin2 = hexToBinary(hash2);
+      let diff = 0;
+      for (let i = 0; i < bin1.length; i++) {
+        if (bin1[i] !== bin2[i]) diff++;
+      }
+      return diff;
+    }
+
+    function hexToBinary(hex) {
+      return hex.split('').map(char =>
+        parseInt(char, 16).toString(2).padStart(4, '0')
+      ).join('');
+    }
+
+
+    document.getElementById('zoomSlider').addEventListener('input', function () {
+      currentZoom = parseFloat(this.value);
+      applyZoom(currentZoom);
+      //const pageContainers = document.querySelectorAll('.page-container');
+      //pageContainers.forEach(container => {
+        //container.style.transform = `scale(${zoom})`;
+        //container.style.transformOrigin = 'top center';
+        //container.style.width = Math.round(248 * zoom) + 'px';
+      //});
+    });
+    function applyZoom(zoomLevel) {
+      const pageContainers = document.querySelectorAll('.page-container');
+      pageContainers.forEach(container => {
+        container.style.width = `${248 * zoomLevel}px`;
+      });
+    }
+
+    function createPageContainer(pageInfo) {
+      const container = document.createElement('div');
+      container.className = 'page-container';
+
+      const img = document.createElement('img');
+      img.src = pageInfo.canvasData;
+      img.style.width = '100%';
+      img.style.borderRadius = '0.5rem';
+      container.appendChild(img);
+
+      const label = document.createElement('div');
+      label.className = 'page-number';
+      label.textContent = `Page ${pageInfo.originalPageNumber}`;
+      container.appendChild(label);
+
+      const del = document.createElement('button');
+      del.className = 'delete-toggle';
+      del.title = 'Delete page';
+      del.setAttribute('draggable', 'false');
+      del.innerHTML = '<i data-feather="trash"></i>'; // or emoji
+
+      del.addEventListener('click', (e) => {
+        e.stopPropagation();  // prevent bubble to drag
+        e.preventDefault();   // ensure it registers on tap
+        const index = Array.from(pagesContainer.children).indexOf(container);
+        if (index !== -1) {
+          //deletedStack.push(pageData[index]);
+          // Store both page and index for proper undo
+          deletedStack.push({ page: pageData[index], index });
+          pageData.splice(index, 1);
+          pagesContainer.removeChild(container);
+          statusBar.textContent = 'Page deleted.';
+        }
+      });
+      container.appendChild(del);
+
+      if (!pageInfo.isAddedBlank) {
+        // ➕ Add blank page button (monochrome)
+        const add = document.createElement('button');
+        add.className = 'add-page-toggle';
+        add.title = 'Add blank page after';
+        add.setAttribute('draggable', 'false');
+        add.innerHTML = '<i data-feather="plus"></i>';
+        add.style.filter = 'grayscale(1)'; // Make icon monochrome
+
+        // ✅ Block drag initiation across all devices (mouse, touch, pen)
+        add.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+        });
+        add.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+
+          const index = Array.from(pagesContainer.children).indexOf(container);
+          if (index !== -1) {
+            const imgElement = container.querySelector('img');
+            const tempImg = new Image();
+            tempImg.src = imgElement.src;
+            await tempImg.decode();
+
+            //const width = tempImg.naturalWidth;
+            //const height = tempImg.naturalHeight;
+            
+            //const [sourcePage] = await pdfDocLib.copyPages(pdfDocLib, [index]);
+            const sourcePage = await safeCopyPage(pdfDocLib, index);
+            if (!sourcePage) return; // prevent crash
+            const { width, height } = sourcePage.getSize(); // <== Get real PDF dimensions
+            // ✅ Create blank page canvas
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            //const ctx = canvas.getContext('2d');
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            ctx.fillStyle = 'white';
+            ctx.fillRect(0, 0, width, height);
+            const blankImageData = canvas.toDataURL();
+
+            // ✅ Create and insert into pageData at the correct index
+            const newPageInfo = {
+              originalPageNumber: pageData.length + 1, // or use a counter if you're reusing blank pages
+              canvasData: blankImageData,
+              pdfPageIndex: null,
+              isBlank: true,
+              isAddedBlank: true, 
+              isDuplicate: false,
+              canvasWidth: width,
+              canvasHeight: height,
+            };
+
+            // ✅ Insert into pageData array in correct sequence
+            pageData.splice(index + 1, 0, newPageInfo);
+            addedBlankStack.push({ index: index + 1 }); // We can regenerate the blank page
+
+            // ✅ Add new container to DOM
+            const newContainer = createPageContainer(newPageInfo);
+            pagesContainer.insertBefore(newContainer, pagesContainer.children[index + 1]);
+
+            feather.replace();
+            statusBar.textContent = 'Blank page added.';
+          }
+        });
+      
+        container.appendChild(add);
+      }
+
+      return container;
+    }
+
+    Sortable.create(pagesContainer, {
+      animation: 150,
+      handle: '.page-container', // default
+      filter: '.delete-toggle',  // ✅ This tells Sortable to ignore this element
+      preventOnFilter: false,    // ✅ Allow default behavior on delete button
+      onFilter: function (evt) {
+        // optional, we handle delete manually
+      },
+      onEnd: evt => {
+        reorderHistory.push([...pageData]);
+        const moved = pageData.splice(evt.oldIndex, 1)[0];
+        pageData.splice(evt.newIndex, 0, moved);
+        renderAllPages();
+      }
+    });
+
+    // Example deletion handler:
+    function deletePage(index) {
+      const removed = pageData.splice(index, 1)[0];
+      deletedStack.push({ page: removed, index });
+      renderAllPages();
+    }
+    undoBtn.addEventListener('click', () => {
+      if (deletedStack.length > 0) {
+        const { page, index } = deletedStack.pop();
+        pageData.splice(index, 0, page); // insert at original position
+        renderAllPages();
+        statusBar.textContent = 'Undo delete.';
+      } else if (reorderHistory.length > 0) {
+        pageData = reorderHistory.pop();
+        renderAllPages();
+        statusBar.textContent = 'Undo reorder.';
+      } else if (addedBlankStack.length > 0) {
+        const { index } = addedBlankStack.pop();
+        // Double-check the page is a blank page before removing
+        const page = pageData[index];
+        if (page?.isAddedBlank) {
+          pageData.splice(index, 1);
+          renderAllPages();
+          statusBar.textContent = 'Undo blank page.';
+        }
+      }
+    });
+
+    clearBtn.addEventListener('click', () => {
+      pageData = [];
+      deletedStack = [];
+      reorderHistory = [];
+      pdfDoc = null;
+      pagesContainer.innerHTML = '';
+      statusBar.textContent = 'PDF cleared.';
+    });
+
+/*    saveBtn.addEventListener('click', async () => {
+      if (!pdfDoc || pageData.length === 0) return;
+      statusBar.textContent = 'Saving PDF...';
+      const { PDFDocument } = await import('https://cdn.skypack.dev/pdf-lib');
+      const originalPdfBytes = await pdfDoc.getData();
+      const origDoc = await PDFDocument.load(originalPdfBytes);
+      const newPdf = await PDFDocument.create();
+      for (const p of pageData) {
+        const [copied] = await newPdf.copyPages(origDoc, [p.originalPageNumber - 1]);
+        newPdf.addPage(copied);
+      }
+      const blob = new Blob([await newPdf.save()], { type: 'application/pdf' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'edited.pdf';
+      link.click();
+      statusBar.textContent = 'PDF saved.';
+    }); */
+
+    saveBtn.addEventListener('click', async () => {
+      if (!pdfDocLib || pageData.length === 0) return;
+      statusBar.textContent = 'Saving PDF...';
+
+      const newPdf = await PDFLib.PDFDocument.create();
+      const origDoc = pdfDocLib;
+
+      for (const p of pageData) {
+        if (p.isBlank) {
+          const blankPage = newPdf.addPage([p.canvasWidth, p.canvasHeight]);
+
+          // Optional white background
+          const { width, height } = blankPage.getSize();
+          blankPage.drawRectangle({
+            x: 0, y: 0, width, height,
+            color: PDFLib.rgb(1, 1, 1)
+          });
+        } else if (typeof p.originalPageNumber === 'number') {
+          const [copied] = await newPdf.copyPages(origDoc, [p.originalPageNumber - 1]);
+          newPdf.addPage(copied);
+        }
+      }
+
+      const pdfBytes = await newPdf.save();
+      const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+
+      // Use original filename with ' - edited.pdf' suffix
+      const originalFilename = (currentFilename || 'document').replace(/\.pdf$/i, '');
+      const editedFilename = `${originalFilename}_edited.pdf`;
+
+      //link.download = 'edited.pdf';
+      link.download = editedFilename;
+      link.click();
+
+      //statusBar.textContent = 'PDF saved.';
+      statusBar.textContent = `Saved ${editedFilename}`; // ← Update loading message
+    });
+
+    async function safeCopyPage(sourcePDF, index) {
+      if (!sourcePDF || index < 0 || index >= sourcePDF.getPageCount()) {
+        console.warn(`Cannot copy page at index ${index}: invalid.`);
+        return null;
+      }
+      const [copied] = await sourcePDF.copyPages(sourcePDF, [index]);
+      return copied;
+    }
+
+/*    function arePagesSimilar(data1, data2, pixelTolerance = 0, mismatchThreshold = 0.000001) {
+      if (data1.length !== data2.length) return false;
+
+      let mismatchedPixels = 0;
+      for (let i = 0; i < data1.length; i += 4) {
+        const dr = Math.abs(data1[i] - data2[i]);
+        const dg = Math.abs(data1[i + 1] - data2[i + 1]);
+        const db = Math.abs(data1[i + 2] - data2[i + 2]);
+
+        if (dr > pixelTolerance || dg > pixelTolerance || db > pixelTolerance) {
+          mismatchedPixels++;
+        }
+
+        // Optional early exit for performance if mismatch too high
+        if (mismatchedPixels / (data1.length / 4) > mismatchThreshold) {
+          return false;
+        }
+      }
+
+      const mismatchRatio = mismatchedPixels / (data1.length / 4);
+      return mismatchRatio <= mismatchThreshold;
+    }*/
+
+    // async function hashCanvasStrict(canvas) {
+    //   const context = canvas.getContext('2d');
+    //   const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+    //   const rgbOnly = new Uint8Array(imageData.data.length / 4); // strip alpha
+
+    //   for (let i = 0, j = 0; i < imageData.data.length; i += 4, j++) {
+    //     // Simple grayscale normalization: average RGB
+    //     const avg = Math.round((imageData.data[i] + imageData.data[i + 1] + imageData.data[i + 2]) / 3);
+    //     rgbOnly[j] = avg;
+    //   }
+
+    //   const digest = await crypto.subtle.digest('SHA-256', rgbOnly);
+    //   return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    // }
+
+
+
+    feather.replace();
+  </script>
+</body>
+</html>
